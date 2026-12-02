@@ -12,22 +12,22 @@ struct FMonsterBasicAttackEntry
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Attack")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Attack")
 	TObjectPtr<UAnimMontage> Montage;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Attack", meta=(ClampMin="0.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Attack", meta=(ClampMin="0.0"))
 	float Weight = 1.f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Attack", meta=(ClampMin="0.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Attack", meta=(ClampMin="0.0"))
 	float BaseDamage = 10.f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Attack", meta=(ClampMin="0.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Attack", meta=(ClampMin="0.0"))
 	float DamageMultiplier = 1.f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Attack")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Attack")
 	ESkillDamageType DamageType = ESkillDamageType::Physical;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Attack", meta=(ClampMin="0.1"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Attack", meta=(ClampMin="0.1"))
 	float PlayRate = 1.f;
 };
 

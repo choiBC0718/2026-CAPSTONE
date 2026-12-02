@@ -54,8 +54,9 @@ public:
 
 	void GenerateStage(const FStageConfig& StageConfig);
 	void ClearCurrentStage();
-	const TArray<TSubclassOf<ACharacter>>& GetRecentMonsterClasses() const { return RecentMonsterClasses; }
-	void RecordRoomMonsterClasses(const TArray<TSubclassOf<ACharacter>>& MonsterClasses);
+	/* 최근 방에 등장한 몬스터 종류 키 (데이터 기반 몬스터는 몬스터 데이터, 기존 몬스터는 클래스) */
+	const TArray<TObjectPtr<UObject>>& GetRecentMonsterClasses() const { return RecentMonsterClasses; }
+	void RecordRoomMonsterClasses(const TArray<TObjectPtr<UObject>>& MonsterKeys);
 
 	/* 가장 최근에 맵 생성에 적용된 K-Means 성향 — Blueprint 위젯에서 읽기용 */
 	UPROPERTY(BlueprintReadOnly, Category="AI Tendency")
@@ -159,7 +160,7 @@ private:
 	TMap<FIntPoint, TObjectPtr<ARoomActor>> SpawnedRoomMap;
 
 	UPROPERTY()
-	TArray<TSubclassOf<ACharacter>> RecentMonsterClasses;
+	TArray<TObjectPtr<UObject>> RecentMonsterClasses;
 
 	TSet<FIntPoint> RestoredVisitedRoomGridPositions;
 	FIntPoint RestoredCurrentRoomGridPos = FIntPoint::ZeroValue;

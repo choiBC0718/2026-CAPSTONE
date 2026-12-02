@@ -9,6 +9,7 @@
 #include "BehaviorTree/BlackboardComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Data/CAP_MonsterDataAsset.h"
 #include "GAS/Setting/CAP_GameplayAbilityTypes.h"
 
 UBTTask_SendMonsterRangedAttack::UBTTask_SendMonsterRangedAttack()
@@ -58,7 +59,7 @@ EBTNodeResult::Type UBTTask_SendMonsterRangedAttack::ExecuteTask(UBehaviorTreeCo
 	}
 
 	const float DistanceSq = FVector::DistSquared2D(Pawn->GetActorLocation(), TargetActor->GetActorLocation());
-	if (DistanceSq > FMath::Square(AttackRange))
+	if (DistanceSq > FMath::Square(GetEffectiveAttackRange(Pawn)))
 	{
 		return EBTNodeResult::Failed;
 	}
@@ -153,7 +154,7 @@ void UBTTask_SendMonsterRangedAttack::StopPawnMovement(APawn* Pawn) const
 
 bool UBTTask_SendMonsterRangedAttack::IsAttackOnCooldown(const APawn* Pawn) const
 {
-	if (!Pawn || AttackCooldown <= 0.f)
+	if (!Pawn || GetEffectiveAttackCooldown(Pawn) <= 0.f)
 	{
 		return false;
 	}
@@ -165,12 +166,12 @@ bool UBTTask_SendMonsterRangedAttack::IsAttackOnCooldown(const APawn* Pawn) cons
 		return false;
 	}
 
-	return World->GetTimeSeconds() - *LastAttackEndTime < AttackCooldown;
+	return World->GetTimeSeconds() - *LastAttackEndTime < GetEffectiveAttackCooldown(Pawn);
 }
 
 void UBTTask_SendMonsterRangedAttack::MarkAttackCooldownStarted(const APawn* Pawn)
 {
-	if (!Pawn || AttackCooldown <= 0.f)
+	if (!Pawn || GetEffectiveAttackCooldown(Pawn) <= 0.f)
 	{
 		return;
 	}
@@ -179,4 +180,16 @@ void UBTTask_SendMonsterRangedAttack::MarkAttackCooldownStarted(const APawn* Paw
 	{
 		LastAttackEndTimeByPawn.FindOrAdd(Pawn) = World->GetTimeSeconds();
 	}
+}
+
+float UBTTask_SendMonsterRangedAttack::GetEffectiveAttackRange(const APawn* Pawn) const
+{
+	const UCAP_MonsterDataAsset* MonsterData = bUseMonsterDataIfAvailable ? UCAP_MonsterDataAsset::FindForActor(Pawn) : nullptr;
+	return MonsterData ? MonsterData->AttackRange : AttackRange;
+}
+
+float UBTTask_SendMonsterRangedAttack::GetEffectiveAttackCooldown(const APawn* Pawn) const
+{
+	const UCAP_MonsterDataAsset* MonsterData = bUseMonsterDataIfAvailable ? UCAP_MonsterDataAsset::FindForActor(Pawn) : nullptr;
+	return MonsterData ? MonsterData->AttackCooldown : AttackCooldown;
 }

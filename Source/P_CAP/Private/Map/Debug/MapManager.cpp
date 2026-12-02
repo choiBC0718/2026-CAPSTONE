@@ -794,14 +794,14 @@ void AMapManager::SaveSpecialRoomReturnState(const FIntPoint& TargetRoomPos, EDo
 	TransitionSubsystem->SaveReturnState(ReturnState);
 }
 
-void AMapManager::RecordRoomMonsterClasses(const TArray<TSubclassOf<ACharacter>>& MonsterClasses)
+void AMapManager::RecordRoomMonsterClasses(const TArray<TObjectPtr<UObject>>& MonsterKeys)
 {
-	if (MonsterClasses.IsEmpty())
+	if (MonsterKeys.IsEmpty())
 	{
 		return;
 	}
 
-	RecentMonsterClasses = MonsterClasses;
+	RecentMonsterClasses = MonsterKeys;
 }
 
 void AMapManager::OpenSpecialRoomLevelWithLoading(FName LevelName)

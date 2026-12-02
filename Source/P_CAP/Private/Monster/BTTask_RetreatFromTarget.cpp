@@ -98,7 +98,8 @@ void UBTTask_RetreatFromTarget::TickTask(UBehaviorTreeComponent& OwnerComp, uint
 	if (CurrentTargetActor.IsValid())
 	{
 		const float TargetDistanceSq = FVector::DistSquared2D(Pawn->GetActorLocation(), CurrentTargetActor->GetActorLocation());
-		if (TargetDistanceSq >= FMath::Square(DesiredDistanceFromTarget))
+		const float EffectiveDesiredDistance = UCAP_MonsterDataAsset::ResolveDistanceForActor(Pawn, DesiredDistanceSource, DesiredDistanceFromTarget);
+		if (TargetDistanceSq >= FMath::Square(EffectiveDesiredDistance))
 		{
 			if (AIController)
 			{

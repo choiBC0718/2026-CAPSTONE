@@ -6,6 +6,7 @@
 #include "GAS/Ability/CAP_GameplayAbility.h"
 #include "GAS/Setting/CAP_GameplayAbilityTypes.h"
 #include "GAS/Actors/CAP_ProjectileBase.h"
+#include "Data/CAP_MonsterDataAsset.h"
 #include "GA_MonsterRangedAttack.generated.h"
 
 USTRUCT(BlueprintType)
@@ -107,6 +108,8 @@ protected:
 
 private:
 	FMonsterRangedAttackEntry ResolveAttackEntry() const;
+	/** 몬스터 데이터에 투사체 클래스가 있으면 데이터 설정, 아니면 이 어빌리티의 설정 */
+	FCAPMonsterProjectileSettings ResolveProjectileSettings() const;
 	bool SpawnProjectileAtTarget(const FGameplayEventData& Payload);
 	FVector ResolveSpawnLocation(const FGameplayEventData& Payload) const;
 	FRotator ResolveFireRotation(const FVector& SpawnLocation) const;
@@ -117,6 +120,9 @@ private:
 	TObjectPtr<UAnimMontage> CurrentAttackMontage;
 
 	FMonsterRangedAttackEntry CurrentAttackEntry;
+
+	UPROPERTY()
+	FCAPMonsterProjectileSettings CurrentProjectile;
 
 	FTimerHandle AttackFallbackTimerHandle;
 };

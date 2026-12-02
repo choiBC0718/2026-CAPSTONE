@@ -5,7 +5,10 @@
 #include "Character/AI/CAP_EnemyCharacter.h"
 #include "Character/CAP_Character.h"
 #include "Components/CapsuleComponent.h"
+#include "Data/CAP_MonsterDataAsset.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "Framework/Subsystem/CAP_MonsterRegistrySubsystem.h"
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
 #include "Map/RoomActor/Monster/RoomMonsterSpawnDataAsset.h"
@@ -14,6 +17,14 @@
 namespace
 {
 	constexpr int32 BossRoomMonsterScoreMultiplier = 2;
+
+	bool ContainsSpawnKey(const TArray<TObjectPtr<UObject>>& Keys, const UObject* Key)
+	{
+		return Key && Keys.ContainsByPredicate([Key](const TObjectPtr<UObject>& Existing)
+		{
+			return Existing.Get() == Key;
+		});
+	}
 
 	struct FRoomMonsterCellPlacement
 	{
@@ -43,31 +54,28 @@ void URoomMonsterSpawnerComponent::SpawnMonsters(
 	int32 MapSeed,
 	const FTransform& RoomTransform,
 	const FPlayerTendencyModifier& Tendency,
-	const TArray<TSubclassOf<ACharacter>>& RecentMonsterClasses)
+	const TArray<TObjectPtr<UObject>>& RecentMonsterKeys)
 {
-	RecentMonsterClassesForRoom = RecentMonsterClasses;
-	const FRoomMonsterSpawnRule* SpawnRule = GetSpawnRule(RoomData.RoomType);
-	if (RoomData.RoomType == ERoomType::Boss && (!SpawnRule || SpawnRule->MonsterPool.IsEmpty()))
+	RecentMonsterKeysForRoom = RecentMonsterKeys;
+	FRoomMonsterSpawnRule SpawnRule;
+	bool bHasRule = BuildEffectiveSpawnRule(RoomData.RoomType, SpawnRule);
+	if (RoomData.RoomType == ERoomType::Boss && (!bHasRule || SpawnRule.MonsterPool.IsEmpty()))
 	{
 		// The current spawn data asset only defines a Normal rule; reuse its pool for boss rooms.
-		SpawnRule = GetSpawnRule(ERoomType::Normal);
+		bHasRule = BuildEffectiveSpawnRule(ERoomType::Normal, SpawnRule);
 	}
-	if (!SpawnRule)
+	if (!bHasRule)
 	{
 		return;
 	}
 
 	if (RoomData.RoomType == ERoomType::Boss)
 	{
-		FRoomMonsterSpawnRule BossRoomSpawnRule = *SpawnRule;
-		BossRoomSpawnRule.ScoreRange.X *= BossRoomMonsterScoreMultiplier;
-		BossRoomSpawnRule.ScoreRange.Y *= BossRoomMonsterScoreMultiplier;
-		SpawnMonstersFromRule(RoomData, InteriorLayout, MapSeed, RoomTransform, Tendency,
-			BossRoomSpawnRule, 0, true, RecentMonsterClassesForRoom);
-		return;
+		SpawnRule.ScoreRange.X *= BossRoomMonsterScoreMultiplier;
+		SpawnRule.ScoreRange.Y *= BossRoomMonsterScoreMultiplier;
 	}
 
-	SpawnMonstersFromRule(RoomData, InteriorLayout, MapSeed, RoomTransform, Tendency, *SpawnRule, 0, true, RecentMonsterClassesForRoom);
+	SpawnMonstersFromRule(RoomData, InteriorLayout, MapSeed, RoomTransform, Tendency, SpawnRule, 0, true, RecentMonsterKeysForRoom);
 }
 
 int32 URoomMonsterSpawnerComponent::SpawnReinforcement(
@@ -78,16 +86,15 @@ int32 URoomMonsterSpawnerComponent::SpawnReinforcement(
 	const FPlayerTendencyModifier& Tendency,
 	int32 ReinforcementIndex)
 {
-	const FRoomMonsterSpawnRule* SpawnRule = GetSpawnRule(RoomData.RoomType);
-	if (!SpawnRule || !SpawnRule->Reinforcements.IsValidIndex(ReinforcementIndex))
+	FRoomMonsterSpawnRule ReinforcementSpawnRule;
+	if (!BuildEffectiveSpawnRule(RoomData.RoomType, ReinforcementSpawnRule) || !ReinforcementSpawnRule.Reinforcements.IsValidIndex(ReinforcementIndex))
 	{
 		return 0;
 	}
 
-	FRoomMonsterSpawnRule ReinforcementSpawnRule = *SpawnRule;
-	const FRoomReinforcementRule& ReinforcementRule = SpawnRule->Reinforcements[ReinforcementIndex];
+	const FRoomReinforcementRule ReinforcementRule = ReinforcementSpawnRule.Reinforcements[ReinforcementIndex];
 	ReinforcementSpawnRule.ScoreRange = ReinforcementRule.ScoreRange;
-	return SpawnMonstersFromRule(RoomData, InteriorLayout, MapSeed, RoomTransform, Tendency, ReinforcementSpawnRule, ReinforcementIndex + 1, false, RecentMonsterClassesForRoom, &ReinforcementRule);
+	return SpawnMonstersFromRule(RoomData, InteriorLayout, MapSeed, RoomTransform, Tendency, ReinforcementSpawnRule, ReinforcementIndex + 1, false, RecentMonsterKeysForRoom, &ReinforcementRule);
 }
 
 int32 URoomMonsterSpawnerComponent::PreviewReinforcement(
@@ -98,16 +105,15 @@ int32 URoomMonsterSpawnerComponent::PreviewReinforcement(
 	const FPlayerTendencyModifier& Tendency,
 	int32 ReinforcementIndex)
 {
-	const FRoomMonsterSpawnRule* SpawnRule = GetSpawnRule(RoomData.RoomType);
-	if (!SpawnRule || !SpawnRule->Reinforcements.IsValidIndex(ReinforcementIndex))
+	FRoomMonsterSpawnRule ReinforcementSpawnRule;
+	if (!BuildEffectiveSpawnRule(RoomData.RoomType, ReinforcementSpawnRule) || !ReinforcementSpawnRule.Reinforcements.IsValidIndex(ReinforcementIndex))
 	{
 		return 0;
 	}
 
-	FRoomMonsterSpawnRule ReinforcementSpawnRule = *SpawnRule;
-	const FRoomReinforcementRule& ReinforcementRule = SpawnRule->Reinforcements[ReinforcementIndex];
+	const FRoomReinforcementRule ReinforcementRule = ReinforcementSpawnRule.Reinforcements[ReinforcementIndex];
 	ReinforcementSpawnRule.ScoreRange = ReinforcementRule.ScoreRange;
-	return SpawnMonstersFromRule(RoomData, InteriorLayout, MapSeed, RoomTransform, Tendency, ReinforcementSpawnRule, ReinforcementIndex + 1, false, RecentMonsterClassesForRoom, &ReinforcementRule, true);
+	return SpawnMonstersFromRule(RoomData, InteriorLayout, MapSeed, RoomTransform, Tendency, ReinforcementSpawnRule, ReinforcementIndex + 1, false, RecentMonsterKeysForRoom, &ReinforcementRule, true);
 }
 
 int32 URoomMonsterSpawnerComponent::SpawnMonstersFromRule(
@@ -119,7 +125,7 @@ int32 URoomMonsterSpawnerComponent::SpawnMonstersFromRule(
 	const FRoomMonsterSpawnRule& SpawnRule,
 	int32 RandomSalt,
 	bool bClearExisting,
-	const TArray<TSubclassOf<ACharacter>>& RecentClasses,
+	const TArray<TObjectPtr<UObject>>& RecentKeys,
 	const FRoomReinforcementRule* ReinforcementRule,
 	bool bTelegraphOnly)
 {
@@ -148,7 +154,7 @@ int32 URoomMonsterSpawnerComponent::SpawnMonstersFromRule(
 		AdjustedRule.ScoreRange.X, AdjustedRule.ScoreRange.Y);
 
 	FRandomStream RandomStream = MakeRoomRandomStream(RoomData, MapSeed, RandomSalt);
-	TArray<FRoomMonsterSpawnPick> MonsterSpawnList = BuildMonsterSpawnList(AdjustedRule, RandomStream, RecentClasses);
+	TArray<FRoomMonsterSpawnPick> MonsterSpawnList = BuildMonsterSpawnList(AdjustedRule, RandomStream, RecentKeys);
 	if (MonsterSpawnList.IsEmpty())
 	{
 		return 0;
@@ -163,11 +169,12 @@ int32 URoomMonsterSpawnerComponent::SpawnMonstersFromRule(
 	// ExplorationRate=0 → 중앙 셀 우선, ExplorationRate=1 → 외곽 셀 우선
 	SortCellsByCenterBias(SpawnableCells, InteriorLayout, RandomStream, Tendency.ExplorationRate);
 
-	TArray<TMap<TSubclassOf<ACharacter>, int32>> CellMonsterCounts;
+	// 셀 하나에는 한 종류만 배치. 데이터 기반 몬스터는 같은 공용 클래스를 쓰므로 클래스 대신 스폰 키로 구분합니다.
+	TArray<TMap<const UObject*, int32>> CellMonsterCounts;
 	CellMonsterCounts.SetNum(SpawnableCells.Num());
 
-	TArray<TSubclassOf<ACharacter>> CellMonsterClasses;
-	CellMonsterClasses.SetNum(SpawnableCells.Num());
+	TArray<const UObject*> CellMonsterKeys;
+	CellMonsterKeys.Init(nullptr, SpawnableCells.Num());
 
 	TArray<FRoomMonsterCellPlacement> Placements;
 	Placements.Reserve(MonsterSpawnList.Num());
@@ -176,12 +183,12 @@ int32 URoomMonsterSpawnerComponent::SpawnMonstersFromRule(
 	{
 		for (int32 CellIndex = 0; CellIndex < SpawnableCells.Num(); ++CellIndex)
 		{
-			if (CellMonsterClasses[CellIndex] && CellMonsterClasses[CellIndex] != SpawnPick.MonsterClass)
+			if (CellMonsterKeys[CellIndex] && CellMonsterKeys[CellIndex] != SpawnPick.SpawnKey)
 			{
 				continue;
 			}
 
-			const int32 CurrentCellCount = CellMonsterCounts[CellIndex].FindRef(SpawnPick.MonsterClass);
+			const int32 CurrentCellCount = CellMonsterCounts[CellIndex].FindRef(SpawnPick.SpawnKey);
 			if (CurrentCellCount >= FMath::Max(1, SpawnPick.MaxMonstersPerCell))
 			{
 				continue;
@@ -192,8 +199,8 @@ int32 URoomMonsterSpawnerComponent::SpawnMonstersFromRule(
 			Placement.CellIndex = CellIndex;
 			Placement.MonsterIndexInCell = CurrentCellCount;
 
-			CellMonsterCounts[CellIndex].FindOrAdd(SpawnPick.MonsterClass)++;
-			CellMonsterClasses[CellIndex] = SpawnPick.MonsterClass;
+			CellMonsterCounts[CellIndex].FindOrAdd(SpawnPick.SpawnKey)++;
+			CellMonsterKeys[CellIndex] = SpawnPick.SpawnKey;
 			break;
 		}
 	}
@@ -224,7 +231,7 @@ int32 URoomMonsterSpawnerComponent::SpawnMonstersFromRule(
 
 		FVector WorldLocation = FVector::ZeroVector;
 		if (!TryBuildSpawnLocation(
-			Placement.SpawnPick.MonsterClass,
+			Placement.SpawnPick,
 			InteriorLayout,
 			SpawnableCells[Placement.CellIndex],
 			Placement.MonsterIndexInCell,
@@ -243,7 +250,7 @@ int32 URoomMonsterSpawnerComponent::SpawnMonstersFromRule(
 		{
 			if (ReinforcementRule && ReinforcementRule->TelegraphVFX)
 			{
-				const FVector SpawnFloorLocation = WorldLocation - RoomTransform.TransformVector(FVector(0.f, 0.f, SpawnZOffset));
+				const FVector SpawnFloorLocation = WorldLocation - RoomTransform.TransformVector(FVector(0.f, 0.f, GetSpawnZOffset(Placement.SpawnPick)));
 				UNiagaraFunctionLibrary::SpawnSystemAtLocation(
 					World,
 					ReinforcementRule->TelegraphVFX,
@@ -267,15 +274,45 @@ int32 URoomMonsterSpawnerComponent::SpawnMonstersFromRule(
 			continue;
 		}
 
-		FActorSpawnParameters SpawnParams;
-		SpawnParams.Owner = GetOwner();
-		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
+		const FRotator SpawnRotation(0.f, RandomStream.FRandRange(0.f, 360.f), 0.f);
+		ACharacter* SpawnedMonster = nullptr;
 
-		ACharacter* SpawnedMonster = World->SpawnActor<ACharacter>(
-			Placement.SpawnPick.MonsterClass,
-			WorldLocation,
-			FRotator(0.f, RandomStream.FRandRange(0.f, 360.f), 0.f),
-			SpawnParams);
+		if (Placement.SpawnPick.MonsterData)
+		{
+			// 데이터 기반 몬스터: BeginPlay 전에 데이터를 넣어야 하므로 지연 스폰
+			const FTransform SpawnTransform(SpawnRotation, WorldLocation);
+			SpawnedMonster = World->SpawnActorDeferred<ACharacter>(
+				Placement.SpawnPick.MonsterClass,
+				SpawnTransform,
+				GetOwner(),
+				nullptr,
+				ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
+
+			if (SpawnedMonster)
+			{
+				if (ACAP_EnemyCharacter* EnemyCharacter = Cast<ACAP_EnemyCharacter>(SpawnedMonster))
+				{
+					EnemyCharacter->SetMonsterData(Placement.SpawnPick.MonsterData);
+				}
+				SpawnedMonster->FinishSpawning(SpawnTransform);
+				if (!IsValid(SpawnedMonster))
+				{
+					SpawnedMonster = nullptr;
+				}
+			}
+		}
+		else
+		{
+			FActorSpawnParameters SpawnParams;
+			SpawnParams.Owner = GetOwner();
+			SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
+
+			SpawnedMonster = World->SpawnActor<ACharacter>(
+				Placement.SpawnPick.MonsterClass,
+				WorldLocation,
+				SpawnRotation,
+				SpawnParams);
+		}
 
 		if (SpawnedMonster)
 		{
@@ -310,17 +347,28 @@ int32 URoomMonsterSpawnerComponent::SpawnMonstersFromRule(
 	return SpawnedCount;
 }
 
-TArray<TSubclassOf<ACharacter>> URoomMonsterSpawnerComponent::GetSpawnedMonsterClasses() const
+TArray<TObjectPtr<UObject>> URoomMonsterSpawnerComponent::GetSpawnedMonsterKeys() const
 {
-	TArray<TSubclassOf<ACharacter>> Classes;
+	TArray<TObjectPtr<UObject>> Keys;
 	for (const ACharacter* Monster : SpawnedMonsters)
 	{
-		if (IsValid(Monster))
+		if (!IsValid(Monster))
 		{
-			Classes.AddUnique(Monster->GetClass());
+			continue;
+		}
+
+		UObject* Key = Monster->GetClass();
+		if (const UCAP_MonsterDataAsset* MonsterData = UCAP_MonsterDataAsset::FindForActor(Monster))
+		{
+			Key = const_cast<UCAP_MonsterDataAsset*>(MonsterData);
+		}
+
+		if (!ContainsSpawnKey(Keys, Key))
+		{
+			Keys.Add(Key);
 		}
 	}
-	return Classes;
+	return Keys;
 }
 
 void URoomMonsterSpawnerComponent::ClearSpawnedMonsters()
@@ -419,10 +467,111 @@ const FRoomMonsterSpawnRule* URoomMonsterSpawnerComponent::GetSpawnRule(ERoomTyp
 	return SpawnDataAsset ? SpawnDataAsset->FindRule(RoomType) : nullptr;
 }
 
+bool URoomMonsterSpawnerComponent::BuildEffectiveSpawnRule(ERoomType RoomType, FRoomMonsterSpawnRule& OutRule) const
+{
+	const FRoomMonsterSpawnRule* BaseRule = GetSpawnRule(RoomType);
+	if (!BaseRule)
+	{
+		return false;
+	}
+
+	OutRule = *BaseRule;
+
+	// 1) 수동 항목 중 몬스터 데이터만 지정된 항목은 클래스를 채워 넣음
+	for (FRoomMonsterSpawnEntry& Entry : OutRule.MonsterPool)
+	{
+		if (Entry.MonsterData && !Entry.MonsterClass)
+		{
+			Entry.MonsterClass = ResolveMonsterClassForData(Entry.MonsterData);
+		}
+	}
+
+	// 2) 자동 등록 몬스터 추가 (수동으로 이미 넣은 데이터와 제외 목록은 건너뜀)
+	if (!OutRule.bIncludeAutoRegisteredMonsters)
+	{
+		return true;
+	}
+
+	const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+	const UCAP_MonsterRegistrySubsystem* Registry = GameInstance ? GameInstance->GetSubsystem<UCAP_MonsterRegistrySubsystem>() : nullptr;
+	if (!Registry)
+	{
+		return true;
+	}
+
+	TArray<UCAP_MonsterDataAsset*> AutoMonsters;
+	Registry->GetAutoRegisteredMonsters(RoomType, AutoMonsters);
+	for (UCAP_MonsterDataAsset* MonsterData : AutoMonsters)
+	{
+		if (SpawnDataAsset->IsMonsterExcluded(MonsterData))
+		{
+			continue;
+		}
+
+		const bool bAlreadyInPool = OutRule.MonsterPool.ContainsByPredicate([MonsterData](const FRoomMonsterSpawnEntry& Entry)
+		{
+			return Entry.MonsterData == MonsterData;
+		});
+		if (bAlreadyInPool)
+		{
+			continue;
+		}
+
+		const TSubclassOf<ACharacter> MonsterClass = ResolveMonsterClassForData(MonsterData);
+		if (!MonsterClass)
+		{
+			continue;
+		}
+
+		FRoomMonsterSpawnEntry& NewEntry = OutRule.MonsterPool.AddDefaulted_GetRef();
+		NewEntry.MonsterClass = MonsterClass;
+		NewEntry.MonsterData = MonsterData;
+		NewEntry.Cost = MonsterData->Spawn.Cost;
+		NewEntry.Weight = MonsterData->Spawn.Weight;
+		NewEntry.MaxCount = MonsterData->Spawn.MaxCount;
+		NewEntry.MaxMonstersPerCell = MonsterData->Spawn.MaxMonstersPerCell;
+	}
+
+	return true;
+}
+
+TSubclassOf<ACharacter> URoomMonsterSpawnerComponent::ResolveMonsterClassForData(const UCAP_MonsterDataAsset* MonsterData) const
+{
+	if (!MonsterData)
+	{
+		return nullptr;
+	}
+
+	if (MonsterData->MonsterClassOverride)
+	{
+		return MonsterData->MonsterClassOverride.Get();
+	}
+
+	TSubclassOf<ACharacter> GenericClass = SpawnDataAsset ? SpawnDataAsset->GetGenericMonsterClass() : nullptr;
+	if (!GenericClass || !GenericClass->IsChildOf(ACAP_EnemyCharacter::StaticClass()))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Spawn] %s skipped: set '공용 몬스터 클래스'(GenericMonsterClass) on %s to a CAP_EnemyCharacter blueprint (BP_MonsterGeneric)."),
+			*MonsterData->GetName(), *GetNameSafe(SpawnDataAsset));
+		return nullptr;
+	}
+
+	return GenericClass;
+}
+
+float URoomMonsterSpawnerComponent::GetSpawnZOffset(const FRoomMonsterSpawnPick& SpawnPick) const
+{
+	// 데이터 기반 몬스터는 캡슐 높이에 맞춰 바닥에 묻히지 않게 올림 (기존 몬스터는 기존 값 그대로)
+	if (SpawnPick.MonsterData)
+	{
+		return FMath::Max(SpawnZOffset, SpawnPick.MonsterData->CapsuleHalfHeight + SpawnCollisionPadding);
+	}
+	return SpawnZOffset;
+}
+
 TArray<FRoomMonsterSpawnPick> URoomMonsterSpawnerComponent::BuildMonsterSpawnList(
 	const FRoomMonsterSpawnRule& SpawnRule,
 	FRandomStream& RandomStream,
-	const TArray<TSubclassOf<ACharacter>>& RecentClasses) const
+	const TArray<TObjectPtr<UObject>>& RecentKeys) const
 {
 	TArray<FRoomMonsterSpawnPick> MonsterSpawnList;
 
@@ -434,7 +583,7 @@ TArray<FRoomMonsterSpawnPick> URoomMonsterSpawnerComponent::BuildMonsterSpawnLis
 	}
 
 	int32 RemainingScore = RandomStream.RandRange(MinScore, MaxScore);
-	TMap<TSubclassOf<ACharacter>, int32> SelectedCounts;
+	TMap<const UObject*, int32> SelectedCounts;
 
 	while (RemainingScore > 0)
 	{
@@ -443,7 +592,7 @@ TArray<FRoomMonsterSpawnPick> URoomMonsterSpawnerComponent::BuildMonsterSpawnLis
 			SelectedCounts,
 			RemainingScore,
 			RandomStream,
-			RecentClasses);
+			RecentKeys);
 
 		if (!PickedEntry || !PickedEntry->MonsterClass)
 		{
@@ -452,9 +601,11 @@ TArray<FRoomMonsterSpawnPick> URoomMonsterSpawnerComponent::BuildMonsterSpawnLis
 
 		FRoomMonsterSpawnPick& SpawnPick = MonsterSpawnList.AddDefaulted_GetRef();
 		SpawnPick.MonsterClass = PickedEntry->MonsterClass;
+		SpawnPick.MonsterData = PickedEntry->MonsterData;
+		SpawnPick.SpawnKey = PickedEntry->GetSpawnKey();
 		SpawnPick.MaxMonstersPerCell = PickedEntry->MaxMonstersPerCell;
 
-		SelectedCounts.FindOrAdd(PickedEntry->MonsterClass)++;
+		SelectedCounts.FindOrAdd(SpawnPick.SpawnKey)++;
 		RemainingScore -= FMath::Max(1, PickedEntry->Cost);
 	}
 
@@ -463,10 +614,10 @@ TArray<FRoomMonsterSpawnPick> URoomMonsterSpawnerComponent::BuildMonsterSpawnLis
 
 const FRoomMonsterSpawnEntry* URoomMonsterSpawnerComponent::PickMonsterEntry(
 	const FRoomMonsterSpawnRule& SpawnRule,
-	const TMap<TSubclassOf<ACharacter>, int32>& SelectedCounts,
+	const TMap<const UObject*, int32>& SelectedCounts,
 	int32 RemainingScore,
 	FRandomStream& RandomStream,
-	const TArray<TSubclassOf<ACharacter>>& RecentClasses) const
+	const TArray<TObjectPtr<UObject>>& RecentKeys) const
 {
 	int32 TotalWeight = 0;
 
@@ -477,13 +628,13 @@ const FRoomMonsterSpawnEntry* URoomMonsterSpawnerComponent::PickMonsterEntry(
 			continue;
 		}
 
-		const int32 CurrentCount = SelectedCounts.FindRef(Entry.MonsterClass);
+		const int32 CurrentCount = SelectedCounts.FindRef(Entry.GetSpawnKey());
 		if (CurrentCount >= Entry.MaxCount)
 		{
 			continue;
 		}
 
-		const int32 RepeatWeightScale = RecentClasses.Contains(Entry.MonsterClass) ? 1 : 4;
+		const int32 RepeatWeightScale = ContainsSpawnKey(RecentKeys, Entry.GetSpawnKey()) ? 1 : 4;
 		TotalWeight += Entry.Weight * RepeatWeightScale;
 	}
 
@@ -502,13 +653,13 @@ const FRoomMonsterSpawnEntry* URoomMonsterSpawnerComponent::PickMonsterEntry(
 			continue;
 		}
 
-		const int32 CurrentCount = SelectedCounts.FindRef(Entry.MonsterClass);
+		const int32 CurrentCount = SelectedCounts.FindRef(Entry.GetSpawnKey());
 		if (CurrentCount >= Entry.MaxCount)
 		{
 			continue;
 		}
 
-		const int32 RepeatWeightScale = RecentClasses.Contains(Entry.MonsterClass) ? 1 : 4;
+		const int32 RepeatWeightScale = ContainsSpawnKey(RecentKeys, Entry.GetSpawnKey()) ? 1 : 4;
 		RunningWeight += Entry.Weight * RepeatWeightScale;
 		if (RandomPick <= RunningWeight)
 		{
@@ -653,7 +804,7 @@ FVector URoomMonsterSpawnerComponent::GetFormationOffset(
 }
 
 bool URoomMonsterSpawnerComponent::TryBuildSpawnLocation(
-	TSubclassOf<ACharacter> MonsterClass,
+	const FRoomMonsterSpawnPick& SpawnPick,
 	const FRoomInteriorLayout& InteriorLayout,
 	const FIntPoint& CellCoord,
 	int32 MonsterIndexInCell,
@@ -662,11 +813,12 @@ bool URoomMonsterSpawnerComponent::TryBuildSpawnLocation(
 	FRandomStream& RandomStream,
 	FVector& OutWorldLocation) const
 {
-	if (!MonsterClass)
+	if (!SpawnPick.MonsterClass)
 	{
 		return false;
 	}
 
+	const float ZOffset = GetSpawnZOffset(SpawnPick);
 	const int32 RetryCount = FMath::Max(1, SpawnLocationMaxRetries);
 	for (int32 RetryIndex = 0; RetryIndex < RetryCount; ++RetryIndex)
 	{
@@ -674,10 +826,10 @@ bool URoomMonsterSpawnerComponent::TryBuildSpawnLocation(
 		LocalLocation += GetFormationOffset(MonsterIndexInCell, MonsterCountInCell, InteriorLayout.CellSize);
 		LocalLocation.X += RandomStream.FRandRange(-SpawnJitter, SpawnJitter);
 		LocalLocation.Y += RandomStream.FRandRange(-SpawnJitter, SpawnJitter);
-		LocalLocation.Z += SpawnZOffset;
+		LocalLocation.Z += ZOffset;
 
 		const FVector WorldLocation = RoomTransform.TransformPosition(LocalLocation);
-		if (IsSpawnLocationFree(MonsterClass, WorldLocation))
+		if (IsSpawnLocationFree(SpawnPick, WorldLocation))
 		{
 			OutWorldLocation = WorldLocation;
 			return true;
@@ -687,18 +839,36 @@ bool URoomMonsterSpawnerComponent::TryBuildSpawnLocation(
 	return false;
 }
 
-bool URoomMonsterSpawnerComponent::IsSpawnLocationFree(TSubclassOf<ACharacter> MonsterClass, const FVector& WorldLocation) const
+bool URoomMonsterSpawnerComponent::IsSpawnLocationFree(const FRoomMonsterSpawnPick& SpawnPick, const FVector& WorldLocation) const
 {
 	const UWorld* World = GetWorld();
-	const ACharacter* MonsterDefault = MonsterClass ? MonsterClass->GetDefaultObject<ACharacter>() : nullptr;
-	const UCapsuleComponent* CapsuleComponent = MonsterDefault ? MonsterDefault->GetCapsuleComponent() : nullptr;
-	if (!World || !CapsuleComponent)
+	if (!World)
 	{
 		return false;
 	}
 
-	const float CapsuleRadius = FMath::Max(1.f, CapsuleComponent->GetScaledCapsuleRadius() + SpawnCollisionPadding);
-	const float CapsuleHalfHeight = FMath::Max(CapsuleRadius, CapsuleComponent->GetScaledCapsuleHalfHeight() + SpawnCollisionPadding);
+	// 데이터 기반 몬스터는 공용 클래스의 캡슐이 아니라 데이터의 캡슐 크기로 검사
+	float BaseRadius = 0.f;
+	float BaseHalfHeight = 0.f;
+	if (SpawnPick.MonsterData)
+	{
+		BaseRadius = SpawnPick.MonsterData->CapsuleRadius;
+		BaseHalfHeight = SpawnPick.MonsterData->CapsuleHalfHeight;
+	}
+	else
+	{
+		const ACharacter* MonsterDefault = SpawnPick.MonsterClass ? SpawnPick.MonsterClass->GetDefaultObject<ACharacter>() : nullptr;
+		const UCapsuleComponent* CapsuleComponent = MonsterDefault ? MonsterDefault->GetCapsuleComponent() : nullptr;
+		if (!CapsuleComponent)
+		{
+			return false;
+		}
+		BaseRadius = CapsuleComponent->GetScaledCapsuleRadius();
+		BaseHalfHeight = CapsuleComponent->GetScaledCapsuleHalfHeight();
+	}
+
+	const float CapsuleRadius = FMath::Max(1.f, BaseRadius + SpawnCollisionPadding);
+	const float CapsuleHalfHeight = FMath::Max(CapsuleRadius, BaseHalfHeight + SpawnCollisionPadding);
 	const FCollisionShape SpawnShape = FCollisionShape::MakeCapsule(CapsuleRadius, CapsuleHalfHeight);
 
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(RoomMonsterSpawnOverlap), false, GetOwner());

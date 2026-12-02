@@ -302,8 +302,8 @@ void ARoomActor::SpawnRoomMonsters()
 	InitializeReinforcementState();
 
 	AMapManager* MapManager = Cast<AMapManager>(GetOwner());
-	const TArray<TSubclassOf<ACharacter>> EmptyRecentClasses;
-	const TArray<TSubclassOf<ACharacter>>& RecentClasses = MapManager
+	const TArray<TObjectPtr<UObject>> EmptyRecentClasses;
+	const TArray<TObjectPtr<UObject>>& RecentClasses = MapManager
 		? MapManager->GetRecentMonsterClasses()
 		: EmptyRecentClasses;
 
@@ -317,7 +317,7 @@ void ARoomActor::SpawnRoomMonsters()
 
 	if (MapManager)
 	{
-		MapManager->RecordRoomMonsterClasses(MonsterSpawnerComponent->GetSpawnedMonsterClasses());
+		MapManager->RecordRoomMonsterClasses(MonsterSpawnerComponent->GetSpawnedMonsterKeys());
 	}
 }
 

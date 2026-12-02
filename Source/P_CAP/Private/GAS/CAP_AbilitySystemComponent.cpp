@@ -75,33 +75,65 @@ void UCAP_AbilitySystemComponent::InitializeBaseAttribute(FName StatRowName)
 	if (!AbilitySystemGenerics->GetBaseStatDataTable())
 		return;
 	
-	const UDataTable* TableToUse =TableToUse = AbilitySystemGenerics->GetBaseStatDataTable();	
+	const UDataTable* TableToUse = AbilitySystemGenerics->GetBaseStatDataTable();
 	const FBaseStatRow* BaseStats = TableToUse->FindRow<FBaseStatRow>(StatRowName,"");
-	if (BaseStats)
+	if (!BaseStats)
 	{
-		SetNumericAttributeBase(UCAP_AttributeSet::GetMaxHealthAttribute(), BaseStats->BaseMaxHealth);
-		SetNumericAttributeBase(UCAP_AttributeSet::GetPhysicalDamageAttribute(), BaseStats->BasePhysicalDamage);
-		SetNumericAttributeBase(UCAP_AttributeSet::GetPhysicalPenetrationAttribute(), BaseStats->BasePhysicalPenetration);
-		SetNumericAttributeBase(UCAP_AttributeSet::GetMagicalDamageAttribute(), BaseStats->BaseMagicalDamage);
-		SetNumericAttributeBase(UCAP_AttributeSet::GetMagicalPenetrationAttribute(), BaseStats->BaseMagicalPenetration);
-		SetNumericAttributeBase(UCAP_AttributeSet::GetPhysicalArmorAttribute(), BaseStats->BasePhysicalArmor);
-		SetNumericAttributeBase(UCAP_AttributeSet::GetMagicalArmorAttribute(), BaseStats->BaseMagicalArmor);
-		SetNumericAttributeBase(UCAP_AttributeSet::GetCriticalChanceAttribute(), BaseStats->BaseCriticalChance);
-		SetNumericAttributeBase(UCAP_AttributeSet::GetCriticalDamageAttribute(), BaseStats->BaseCriticalDamage);
-		SetNumericAttributeBase(UCAP_AttributeSet::GetAttackSpeedAttribute(), BaseStats->BaseAttackSpeed);
-		SetNumericAttributeBase(UCAP_AttributeSet::GetMoveSpeedAttribute(), BaseStats->BaseMoveSpeed);
-		SetNumericAttributeBase(UCAP_AttributeSet::GetSkillCooldownSpeedAttribute(), BaseStats->BaseCooldownMultiplier);
-		SetNumericAttributeBase(UCAP_AttributeSet::GetWeaponSwapSpeedAttribute(), BaseStats->BaseWeaponSwapCooldownMultiplier);
+		UE_LOG(LogTemp, Warning, TEXT("[ASC] Base stat row '%s' not found in %s (owner: %s). Stats stay at 0."),
+			*StatRowName.ToString(), *GetNameSafe(TableToUse), *GetNameSafe(GetOwner()));
+		return;
+	}
+	ApplyBaseStats(*BaseStats);
+}
+
+void UCAP_AbilitySystemComponent::ApplyBaseStats(const FBaseStatRow& BaseStats)
+{
+	SetNumericAttributeBase(UCAP_AttributeSet::GetMaxHealthAttribute(), BaseStats.BaseMaxHealth);
+	SetNumericAttributeBase(UCAP_AttributeSet::GetPhysicalDamageAttribute(), BaseStats.BasePhysicalDamage);
+	SetNumericAttributeBase(UCAP_AttributeSet::GetPhysicalPenetrationAttribute(), BaseStats.BasePhysicalPenetration);
+	SetNumericAttributeBase(UCAP_AttributeSet::GetMagicalDamageAttribute(), BaseStats.BaseMagicalDamage);
+	SetNumericAttributeBase(UCAP_AttributeSet::GetMagicalPenetrationAttribute(), BaseStats.BaseMagicalPenetration);
+	SetNumericAttributeBase(UCAP_AttributeSet::GetPhysicalArmorAttribute(), BaseStats.BasePhysicalArmor);
+	SetNumericAttributeBase(UCAP_AttributeSet::GetMagicalArmorAttribute(), BaseStats.BaseMagicalArmor);
+	SetNumericAttributeBase(UCAP_AttributeSet::GetCriticalChanceAttribute(), BaseStats.BaseCriticalChance);
+	SetNumericAttributeBase(UCAP_AttributeSet::GetCriticalDamageAttribute(), BaseStats.BaseCriticalDamage);
+	SetNumericAttributeBase(UCAP_AttributeSet::GetAttackSpeedAttribute(), BaseStats.BaseAttackSpeed);
+	SetNumericAttributeBase(UCAP_AttributeSet::GetMoveSpeedAttribute(), BaseStats.BaseMoveSpeed);
+	SetNumericAttributeBase(UCAP_AttributeSet::GetSkillCooldownSpeedAttribute(), BaseStats.BaseCooldownMultiplier);
+	SetNumericAttributeBase(UCAP_AttributeSet::GetWeaponSwapSpeedAttribute(), BaseStats.BaseWeaponSwapCooldownMultiplier);
+}
+
+void UCAP_AbilitySystemComponent::InitComponentForMonster(const FBaseStatRow& Stats, TSubclassOf<UGameplayAbility> AttackAbility, UObject* SourceObject)
+{
+	if (!GetOwner())
+		return;
+
+	// InitComponent와 같은 순서: 스탯 → 초기 효과 → 어빌리티
+	ApplyBaseStats(Stats);
+	ApplyInitialEffects();
+
+	const bool bHasDataAttack = AttackAbility != nullptr;
+	if (bHasDataAttack && BasicAbility.Contains(EAbilityInputID::BasicAttack))
+	{
+		UE_LOG(LogTemp, Log, TEXT("[ASC] %s: BasicAbility[BasicAttack] is ignored because MonsterData supplies the attack ability."), *GetNameSafe(GetOwner()));
+	}
+	GiveInitialAbilities(bHasDataAttack);
+
+	if (bHasDataAttack)
+	{
+		GiveAbility(FGameplayAbilitySpec(AttackAbility, 1, (int32)EAbilityInputID::BasicAttack, SourceObject));
 	}
 }
 
-void UCAP_AbilitySystemComponent::GiveInitialAbilities()
+void UCAP_AbilitySystemComponent::GiveInitialAbilities(bool bSkipBasicAttackInput)
 {
 	if (!GetOwner())
 		return;
 
 	for (const TPair<EAbilityInputID, TSubclassOf<UGameplayAbility>>& AbilityPair : BasicAbility)
 	{
+		if (bSkipBasicAttackInput && AbilityPair.Key == EAbilityInputID::BasicAttack)
+			continue;
 		GiveAbility(FGameplayAbilitySpec(AbilityPair.Value, 1, (int32)AbilityPair.Key));
 	}
 	for (const TPair<EAbilityInputID, TSubclassOf<UGameplayAbility>>& AbilityPair : Abilities)

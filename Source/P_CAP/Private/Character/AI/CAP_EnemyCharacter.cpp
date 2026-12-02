@@ -9,6 +9,7 @@
 #include "Character/Player/Feedback/CAP_CoinRewardVFXActor.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/WidgetComponent.h"
+#include "Data/CAP_MonsterDataAsset.h"
 #include "Data/CAP_MonsterRewardDataAsset.h"
 #include "Framework/CAP_RewardSettings.h"
 #include "GAS/CAP_AbilitySystemComponent.h"
@@ -71,10 +72,78 @@ void ACAP_EnemyCharacter::BeginPlay()
 	if (ASC)
 	{
 		ASC->InitAbilityActorInfo(this,this);
-		ASC->InitComponent(CharacterStatRowName);
+		if (MonsterData)
+		{
+			ASC->InitComponentForMonster(MonsterData->ResolveBaseStats(), MonsterData->ResolveAttackAbilityClass(), MonsterData);
+		}
+		else
+		{
+			ASC->InitComponent(CharacterStatRowName);
+		}
 	}
 
 	InitializeHealthBarWidget();
+}
+
+void ACAP_EnemyCharacter::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	ApplyMonsterDataVisuals();
+}
+
+const UCAP_MonsterDataAsset* ACAP_EnemyCharacter::GetMonsterData() const
+{
+	return MonsterData;
+}
+
+void ACAP_EnemyCharacter::SetMonsterData(UCAP_MonsterDataAsset* InMonsterData)
+{
+	if (HasActorBegunPlay())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Enemy] SetMonsterData(%s) ignored on %s: already begun play. Use SpawnActorDeferred."),
+			*GetNameSafe(InMonsterData), *GetName());
+		return;
+	}
+	MonsterData = InMonsterData;
+}
+
+void ACAP_EnemyCharacter::ApplyMonsterDataVisuals()
+{
+	if (!MonsterData)
+	{
+		return;
+	}
+
+	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
+	{
+		Capsule->SetCapsuleSize(MonsterData->CapsuleRadius, MonsterData->CapsuleHalfHeight);
+	}
+
+	if (USkeletalMeshComponent* MeshComponent = GetMesh())
+	{
+		if (MonsterData->SkeletalMesh)
+		{
+			MeshComponent->SetSkeletalMeshAsset(MonsterData->SkeletalMesh);
+		}
+		MeshComponent->SetRelativeTransform(MonsterData->MeshRelativeTransform);
+		if (MonsterData->AnimClass)
+		{
+			MeshComponent->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+			MeshComponent->SetAnimInstanceClass(MonsterData->AnimClass);
+		}
+	}
+
+	if (HealthBarWidgetComponent)
+	{
+		HealthBarWidgetComponent->SetRelativeLocation(FVector(0.f, 0.f, MonsterData->HealthBarZOffset));
+	}
+
+	if (MonsterData->DeathMontage)
+	{
+		DeathMontage = MonsterData->DeathMontage;
+		DeathMontageFinishTimeShift = MonsterData->DeathMontageFinishTimeShift;
+	}
+	RewardGroup = MonsterData->RewardGroup;
 }
 
 void ACAP_EnemyCharacter::Tick(float DeltaSeconds)
@@ -187,7 +256,8 @@ void ACAP_EnemyCharacter::OnDead()
 		if (!Cast<APlayerController>(It->GetController())) continue;
 
 		float Dist = FVector::Dist(GetActorLocation(), It->GetActorLocation());
-		if (Dist <= 300.f)
+		// TODO: 거리 대신 처치한 어빌리티/무기 종류로 근접·원거리 판정
+		if (Dist <= MeleeKillDistanceThreshold)
 			Tracker->MeleeKillCount++;
 		else
 			Tracker->RangedKillCount++;

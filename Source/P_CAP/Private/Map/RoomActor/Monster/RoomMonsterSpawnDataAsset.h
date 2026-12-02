@@ -8,6 +8,8 @@
 #include "Map/RoomTypes.h"
 #include "RoomMonsterSpawnDataAsset.generated.h"
 
+class UCAP_MonsterDataAsset;
+
 USTRUCT(BlueprintType)
 struct FRoomMonsterSpawnEntry
 {
@@ -15,6 +17,9 @@ struct FRoomMonsterSpawnEntry
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Monster", meta=(DisplayName="몬스터 클래스", ToolTip="이 스폰 풀에서 등장할 몬스터 블루프린트 클래스입니다."))
 	TSubclassOf<ACharacter> MonsterClass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Monster", meta=(DisplayName="몬스터 데이터 (선택)", ToolTip="몬스터 데이터에셋을 지정하면 몬스터 클래스를 비워도 됩니다(공용 몬스터 클래스로 스폰). 자동 등록된 몬스터의 비용·가중치를 이 방 규칙에서만 바꾸고 싶을 때도 여기 추가하세요."))
+	TObjectPtr<UCAP_MonsterDataAsset> MonsterData;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Monster", meta=(ClampMin="1", DisplayName="비용", ToolTip="이 몬스터 1마리를 뽑을 때 사용하는 점수 비용입니다."))
 	int32 Cost = 1;
@@ -27,6 +32,9 @@ struct FRoomMonsterSpawnEntry
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Monster", meta=(ClampMin="1", DisplayName="셀당 최대 수", ToolTip="같은 스폰 셀에 이 몬스터가 함께 배치될 수 있는 최대 수입니다."))
 	int32 MaxMonstersPerCell = 1;
+
+	/** 같은 종류 판정용 키: 몬스터 데이터가 있으면 데이터, 없으면 클래스 */
+	UObject* GetSpawnKey() const;
 };
 
 UENUM(BlueprintType)
@@ -101,6 +109,9 @@ struct FRoomMonsterSpawnRule
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Room", meta=(DisplayName="몬스터 풀", ToolTip="초기 스폰과 증원 스폰이 공통으로 사용하는 몬스터 후보 목록입니다."))
 	TArray<FRoomMonsterSpawnEntry> MonsterPool;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Room", meta=(DisplayName="자동 등록 몬스터 포함", ToolTip="체크하면 몬스터 데이터에셋 중 '스폰 풀 자동 등록'이 켜져 있고 이 방 타입에 등장 가능한 몬스터를 몬스터 풀에 자동으로 추가합니다."))
+	bool bIncludeAutoRegisteredMonsters = true;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Room|Reinforcement", meta=(DisplayName="증원 목록", ToolTip="전투 중 추가로 등장할 증원 규칙 목록입니다. 초기 스폰에는 사용되지 않습니다."))
 	TArray<FRoomReinforcementRule> Reinforcements;
 
@@ -121,8 +132,16 @@ class URoomMonsterSpawnDataAsset : public UDataAsset
 
 public:
 	const FRoomMonsterSpawnRule* FindRule(ERoomType RoomType) const;
+	TSubclassOf<ACharacter> GetGenericMonsterClass() const { return GenericMonsterClass; }
+	bool IsMonsterExcluded(const UCAP_MonsterDataAsset* MonsterData) const;
 
 private:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Monster Spawn", meta=(AllowPrivateAccess="true"))
 	TArray<FRoomMonsterSpawnRule> SpawnRules;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Monster Spawn|Monster Data", meta=(AllowPrivateAccess="true", DisplayName="공용 몬스터 클래스", ToolTip="몬스터 데이터에셋으로 정의된 몬스터를 스폰할 때 쓰는 블루프린트입니다 (BP_MonsterGeneric). CAP_EnemyCharacter 자식이어야 합니다."))
+	TSubclassOf<ACharacter> GenericMonsterClass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Monster Spawn|Monster Data", meta=(AllowPrivateAccess="true", DisplayName="자동 등록 제외 몬스터", ToolTip="이 스폰 데이터에셋을 쓰는 스테이지에서는 자동 등록되지 않을 몬스터 데이터입니다."))
+	TArray<TObjectPtr<UCAP_MonsterDataAsset>> ExcludedMonsters;
 };

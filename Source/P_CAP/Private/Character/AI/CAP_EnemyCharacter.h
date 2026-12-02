@@ -17,8 +17,14 @@ class ACAP_EnemyCharacter : public ACAP_Character
 
 public:
 	ACAP_EnemyCharacter();
+	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+
+	const class UCAP_MonsterDataAsset* GetMonsterData() const;
+
+	/** 스폰 직후(FinishSpawning 전)에만 호출하세요. BeginPlay 이후에는 무시됩니다. */
+	void SetMonsterData(class UCAP_MonsterDataAsset* InMonsterData);
 
 	UFUNCTION(BlueprintCallable, Category="Enemy|AI")
 	void SetEnemyAIEnabled(bool bEnabled, AActor* TargetActor = nullptr);
@@ -39,6 +45,14 @@ protected:
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void OnDead() override;
 	virtual void OnDeathMontageFinished() override;
+
+	/** 몬스터 정의 데이터. 지정되면 메시·캡슐·애님·스탯·공격·BT·보상 그룹을 이 데이터로 덮어씁니다. 비어 있으면 기존 블루프린트 설정을 그대로 씁니다. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Enemy|Data", meta=(ExposeOnSpawn="true"))
+	TObjectPtr<class UCAP_MonsterDataAsset> MonsterData;
+
+	/** 이 거리 이내에서 처치하면 근접 킬로 집계합니다 (PlayerBehaviorLearner가 있는 맵 전용). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Enemy|Analytics", meta=(ClampMin="0.0"))
+	float MeleeKillDistanceThreshold = 300.f;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Enemy|UI")
 	TObjectPtr<class UWidgetComponent> HealthBarWidgetComponent;
@@ -92,6 +106,7 @@ protected:
 	bool bEnemyAIEnabled = false;
 
 private:
+	void ApplyMonsterDataVisuals();
 	void InitializeHealthBarWidget();
 	void SpawnCoinRewardVFX();
 	void GiveDeathCurrencyReward();

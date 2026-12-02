@@ -8,6 +8,7 @@
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "Character/Player/CAP_PlayerCharacter.h"
 #include "Data/CAP_AbilitySystemGenerics.h"
+#include "Data/CAP_MonsterDataAsset.h"
 #include "GAS/CAP_AbilitySystemComponent.h"
 #include "GAS/Setting/CAP_AbilitySystemStatics.h"
 
@@ -112,8 +113,13 @@ void UGA_MonsterBasicAttack::EndAttackByFallbackTimer()
 
 FMonsterBasicAttackEntry UGA_MonsterBasicAttack::ResolveAttackEntry() const
 {
+	// 몬스터 데이터에셋에 공격 목록이 있으면 그걸 우선 사용 (없으면 이 어빌리티 블루프린트의 설정)
+	const UCAP_MonsterDataAsset* MonsterData = UCAP_MonsterDataAsset::FindForAbility(this);
+	const TArray<FMonsterBasicAttackEntry>& EntriesToUse =
+		(MonsterData && !MonsterData->AttackEntries.IsEmpty()) ? MonsterData->AttackEntries : AttackEntries;
+
 	float TotalWeight = 0.f;
-	for (const FMonsterBasicAttackEntry& Entry : AttackEntries)
+	for (const FMonsterBasicAttackEntry& Entry : EntriesToUse)
 	{
 		if (Entry.Montage && Entry.Weight > 0.f)
 		{
@@ -125,7 +131,7 @@ FMonsterBasicAttackEntry UGA_MonsterBasicAttack::ResolveAttackEntry() const
 	{
 		const float Roll = FMath::FRandRange(0.f, TotalWeight);
 		float AccumulatedWeight = 0.f;
-		for (const FMonsterBasicAttackEntry& Entry : AttackEntries)
+		for (const FMonsterBasicAttackEntry& Entry : EntriesToUse)
 		{
 			if (!Entry.Montage || Entry.Weight <= 0.f)
 			{

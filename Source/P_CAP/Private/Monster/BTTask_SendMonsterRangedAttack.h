@@ -25,6 +25,8 @@ private:
 	void StopPawnMovement(APawn* Pawn) const;
 	bool IsAttackOnCooldown(const APawn* Pawn) const;
 	void MarkAttackCooldownStarted(const APawn* Pawn);
+	float GetEffectiveAttackRange(const APawn* Pawn) const;
+	float GetEffectiveAttackCooldown(const APawn* Pawn) const;
 
 	UPROPERTY(EditAnywhere, Category="Blackboard")
 	FName TargetBlackboardKeyName = TEXT("Target");
@@ -34,6 +36,10 @@ private:
 
 	UPROPERTY(EditAnywhere, Category="Attack", meta=(ClampMin="0.0"))
 	float AttackCooldown = 2.f;
+
+	/** 체크하면 몬스터 데이터에셋의 공격 사거리/쿨다운을 우선 사용합니다 (데이터가 없는 몬스터는 위 노드 값 사용). */
+	UPROPERTY(EditAnywhere, Category="Attack")
+	bool bUseMonsterDataIfAvailable = true;
 
 	UPROPERTY()
 	mutable TMap<TObjectPtr<const APawn>, float> LastAttackEndTimeByPawn;

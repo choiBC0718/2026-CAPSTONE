@@ -34,6 +34,7 @@ void UGA_MonsterRangedAttack::ActivateAbility(
 
 	CurrentAttackEntry = ResolveAttackEntry();
 	CurrentAttackMontage = CurrentAttackEntry.Montage;
+	CurrentProjectile = ResolveProjectileSettings();
 
 	if (!K2_CommitAbility())
 	{
@@ -41,7 +42,7 @@ void UGA_MonsterRangedAttack::ActivateAbility(
 		return;
 	}
 
-	if (!CurrentAttackMontage || !ProjectileClass)
+	if (!CurrentAttackMontage || !CurrentProjectile.ProjectileClass)
 	{
 		K2_EndAbility();
 		return;
@@ -102,8 +103,69 @@ void UGA_MonsterRangedAttack::OnAttackMontageFinished()
 	K2_EndAbility();
 }
 
+FCAPMonsterProjectileSettings UGA_MonsterRangedAttack::ResolveProjectileSettings() const
+{
+	const UCAP_MonsterDataAsset* MonsterData = UCAP_MonsterDataAsset::FindForAbility(this);
+	if (MonsterData && MonsterData->Projectile.ProjectileClass)
+	{
+		return MonsterData->Projectile;
+	}
+
+	FCAPMonsterProjectileSettings Settings;
+	Settings.ProjectileClass = ProjectileClass;
+	Settings.FireSocketName = FireSocketName;
+	Settings.SpawnOffset = SpawnOffset;
+	Settings.ProjectileType = ProjectileType;
+	Settings.ProjectileSpeed = ProjectileSpeed;
+	Settings.MaxDistance = MaxDistance;
+	Settings.ExplosionRadius = ExplosionRadius;
+	Settings.MaxHitCount = MaxHitCount;
+	Settings.ArcTension = ArcTension;
+	return Settings;
+}
+
 FMonsterRangedAttackEntry UGA_MonsterRangedAttack::ResolveAttackEntry() const
 {
+	// 몬스터 데이터에셋에 공격 목록이 있으면 그걸 우선 사용 (필드 구성이 같은 근접 엔트리를 변환)
+	const UCAP_MonsterDataAsset* MonsterData = UCAP_MonsterDataAsset::FindForAbility(this);
+	if (MonsterData && !MonsterData->AttackEntries.IsEmpty())
+	{
+		float DataTotalWeight = 0.f;
+		for (const FMonsterBasicAttackEntry& Entry : MonsterData->AttackEntries)
+		{
+			if (Entry.Montage && Entry.Weight > 0.f)
+			{
+				DataTotalWeight += Entry.Weight;
+			}
+		}
+
+		if (DataTotalWeight > 0.f)
+		{
+			const float Roll = FMath::FRandRange(0.f, DataTotalWeight);
+			float AccumulatedWeight = 0.f;
+			for (const FMonsterBasicAttackEntry& Entry : MonsterData->AttackEntries)
+			{
+				if (!Entry.Montage || Entry.Weight <= 0.f)
+				{
+					continue;
+				}
+
+				AccumulatedWeight += Entry.Weight;
+				if (Roll <= AccumulatedWeight)
+				{
+					FMonsterRangedAttackEntry Converted;
+					Converted.Montage = Entry.Montage;
+					Converted.Weight = Entry.Weight;
+					Converted.BaseDamage = Entry.BaseDamage;
+					Converted.DamageMultiplier = Entry.DamageMultiplier;
+					Converted.DamageType = Entry.DamageType;
+					Converted.PlayRate = Entry.PlayRate;
+					return Converted;
+				}
+			}
+		}
+	}
+
 	float TotalWeight = 0.f;
 	for (const FMonsterRangedAttackEntry& Entry : AttackEntries)
 	{
@@ -145,7 +207,7 @@ bool UGA_MonsterRangedAttack::SpawnProjectileAtTarget(const FGameplayEventData& 
 {
 	UWorld* World = GetWorld();
 	AActor* AvatarActor = GetAvatarActorFromActorInfo();
-	if (!World || !AvatarActor || !ProjectileClass)
+	if (!World || !AvatarActor || !CurrentProjectile.ProjectileClass)
 	{
 		return false;
 	}
@@ -160,7 +222,7 @@ bool UGA_MonsterRangedAttack::SpawnProjectileAtTarget(const FGameplayEventData& 
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
 	ACAP_ProjectileBase* Projectile = World->SpawnActorDeferred<ACAP_ProjectileBase>(
-		ProjectileClass,
+		CurrentProjectile.ProjectileClass,
 		SpawnTransform,
 		SpawnParams.Owner,
 		SpawnParams.Instigator,
@@ -171,13 +233,13 @@ bool UGA_MonsterRangedAttack::SpawnProjectileAtTarget(const FGameplayEventData& 
 	}
 
 	FProjectileInitData InitData;
-	InitData.ProjectileType = ProjectileType;
+	InitData.ProjectileType = CurrentProjectile.ProjectileType;
 	InitData.LaunchDir = SpawnRotation.Vector();
-	InitData.ProjectileSpeed = ProjectileSpeed;
-	InitData.MaxDistance = MaxDistance;
-	InitData.ExplosionRadius = ExplosionRadius;
-	InitData.MaxHitCount = MaxHitCount;
-	InitData.ArcTension = ArcTension;
+	InitData.ProjectileSpeed = CurrentProjectile.ProjectileSpeed;
+	InitData.MaxDistance = CurrentProjectile.MaxDistance;
+	InitData.ExplosionRadius = CurrentProjectile.ExplosionRadius;
+	InitData.MaxHitCount = CurrentProjectile.MaxHitCount;
+	InitData.ArcTension = CurrentProjectile.ArcTension;
 	InitData.DamageSpecHandle = MakeDamageSpec();
 
 	if (const APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0))
@@ -186,7 +248,7 @@ bool UGA_MonsterRangedAttack::SpawnProjectileAtTarget(const FGameplayEventData& 
 	}
 	else
 	{
-		InitData.TargetLocation = SpawnLocation + SpawnRotation.Vector() * MaxDistance;
+		InitData.TargetLocation = SpawnLocation + SpawnRotation.Vector() * CurrentProjectile.MaxDistance;
 	}
 
 	Projectile->InitProjectile(InitData);
@@ -204,7 +266,7 @@ FVector UGA_MonsterRangedAttack::ResolveSpawnLocation(const FGameplayEventData& 
 
 	if (const ACharacter* Character = Cast<ACharacter>(AvatarActor))
 	{
-		FName SocketToUse = FireSocketName;
+		FName SocketToUse = CurrentProjectile.FireSocketName;
 		if (const UAN_SpawnProjectile* NotifyData = Cast<UAN_SpawnProjectile>(Payload.OptionalObject))
 		{
 			SocketToUse = NotifyData->SocketName;
@@ -219,7 +281,7 @@ FVector UGA_MonsterRangedAttack::ResolveSpawnLocation(const FGameplayEventData& 
 		}
 	}
 
-	return AvatarActor->GetActorLocation() + AvatarActor->GetActorRotation().RotateVector(SpawnOffset);
+	return AvatarActor->GetActorLocation() + AvatarActor->GetActorRotation().RotateVector(CurrentProjectile.SpawnOffset);
 }
 
 FRotator UGA_MonsterRangedAttack::ResolveFireRotation(const FVector& SpawnLocation) const

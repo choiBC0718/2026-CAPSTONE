@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "BehaviorTree/BTTaskNode.h"
+#include "Data/CAP_MonsterDataAsset.h"
 #include "BTTask_RetreatFromTarget.generated.h"
 
 UCLASS()
@@ -35,6 +36,10 @@ private:
 
 	UPROPERTY(EditAnywhere, Category="Retreat", meta=(ClampMin="0.0"))
 	float DesiredDistanceFromTarget = 650.f;
+
+	/* 몬스터 데이터에셋 거리 사용 (기본값 '노드 값 사용' = 기존 동작). */
+	UPROPERTY(EditAnywhere, Category="Retreat|Monster Data")
+	ECAPMonsterDataDistance DesiredDistanceSource = ECAPMonsterDataDistance::NodeValue;
 
 	UPROPERTY(EditAnywhere, Category="Retreat", meta=(ClampMin="0.1"))
 	float MaxRetreatDuration = 1.0f;

@@ -73,7 +73,7 @@ void ACAP_ProjectileBase::InitProjectile(const FProjectileInitData& InitData)
 
 		FName ProfileName;
 		if (ProjectileType == EProjectileType::Falling || ProjectileType == EProjectileType::Arc)
-			ProfileName = (TeamIdVal == 0) ? FName("PlayerProj_AoE") : FName("EnemyProj_AoE");
+			ProfileName = (TeamIdVal == 0) ? FName("PlayerProj_AoE") : FName("Projectile_AoE"); // EnemyProj_AoE 프로필은 정의돼 있지 않음. 피해 대상은 ProcessExplosiveHit에서 팀별로 결정
 		else
 			ProfileName = (TeamIdVal == 0) ? FName("PlayerProj_Direct") : FName("EnemyProj_Direct");
 		

@@ -18,6 +18,8 @@ class UCAP_AbilitySystemComponent : public UAbilitySystemComponent
 public:
 	UCAP_AbilitySystemComponent();
 	void InitComponent(FName StatRowName);
+	/** 몬스터 데이터에셋 경로: 스탯을 직접 적용하고, 공격 어빌리티를 BasicAttack 입력으로 부여 (SourceObject = MonsterData) */
+	void InitComponentForMonster(const FBaseStatRow& Stats, TSubclassOf<UGameplayAbility> AttackAbility, UObject* SourceObject);
 	void ApplyFullStatEffect();
 
 	FORCEINLINE const class UCAP_AbilitySystemGenerics* GetGenerics() const {return AbilitySystemGenerics;}
@@ -28,7 +30,8 @@ public:
 private:
 	void ApplyInitialEffects();
 	void InitializeBaseAttribute(FName StatRowName);
-	void GiveInitialAbilities();
+	void ApplyBaseStats(const FBaseStatRow& BaseStats);
+	void GiveInitialAbilities(bool bSkipBasicAttackInput = false);
 	
 	void ApplyGameplayEffect(TSubclassOf<UGameplayEffect> GameplayEffect, int32 Level=1);
 	

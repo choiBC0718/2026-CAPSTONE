@@ -33,7 +33,7 @@ struct FSpecialRoomReturnState
 	TObjectPtr<URoomMonsterSpawnDataAsset> MonsterSpawnDataAsset;
 
 	UPROPERTY()
-	TArray<TSubclassOf<ACharacter>> RecentMonsterClasses;
+	TArray<TObjectPtr<UObject>> RecentMonsterClasses;
 
 	TSet<FIntPoint> VisitedRoomGridPositions;
 	TSet<FIntPoint> ClearedRoomGridPositions;

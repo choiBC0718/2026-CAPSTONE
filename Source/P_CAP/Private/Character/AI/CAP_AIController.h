@@ -44,6 +44,9 @@ private:
 	UPROPERTY()
 	TObjectPtr<AActor> CachedTargetActor;
 
+	bool bBehaviorTreeStarted = false;
+
+	void StartBehaviorTreeForPawn(const APawn* InPawn);
 	void SetCurrentTarget(AActor* NewTarget);
 
 	void ApplyBlackboardValues();
